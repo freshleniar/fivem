@@ -310,7 +310,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             continue; 
         }
 
-        bool insert = (GetAsyncKeyState(VK_INSERT) & 0x8000) != 0;
+        bool insert = (GetAsyncKeyState(VK_DELETE) & 0x8000) != 0;
         if (insert && !prevInsert) g_cfg.menuOpen = !g_cfg.menuOpen;
         prevInsert = insert;
         
