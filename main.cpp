@@ -310,8 +310,20 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             continue; 
         }
 
-        bool insert = (GetAsyncKeyState(VK_DELETE) & 0x8000) != 0;
-        if (insert && !prevInsert) g_cfg.menuOpen = !g_cfg.menuOpen;
+                bool insert = (GetAsyncKeyState(VK_DELETE) & 0x8000) != 0;
+        if (insert && !prevInsert) {
+            g_cfg.menuOpen = !g_cfg.menuOpen;
+            
+            // Mágica do clique: remove o "atravessa clique" quando o menu abre
+            LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            if (g_cfg.menuOpen) {
+                exStyle &= ~WS_EX_TRANSPARENT;
+            } else {
+                exStyle |= WS_EX_TRANSPARENT;
+            }
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
+            SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+        }
         prevInsert = insert;
         
         io.MouseDrawCursor = g_cfg.menuOpen;
