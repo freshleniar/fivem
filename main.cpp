@@ -1,4 +1,5 @@
 // language: C++, file: main.cpp, target: x64 Release
+#define NOMINMAX // Impede o Windows de quebrar o std::max
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi.h>
@@ -44,9 +45,9 @@ struct Settings {
     float smoothV = 36.0f;
     float aimGain = 0.5f;
     int aimKey = VK_XBUTTON2; 
-    int aimBone = 0; // 0 = Cabeça, 1 = Peito
-    int boxStyle = 0; // 0 = Estático, 1 = Cantos
-    int healthStyle = 0; // 0 = Lateral, 1 = Fundo
+    int aimBone = 0; 
+    int boxStyle = 0; 
+    int healthStyle = 0; 
     bool menuOpen = true;
 } g_cfg;
 
@@ -108,9 +109,6 @@ static void MoveMouse(int dx, int dy) {
     SendInput(1, &in, sizeof(in));
 }
 
-// =====================================================================
-// [ ESTILO DO IMGUI — ROXO NEON E ABAS ]
-// =====================================================================
 static void SetupStyle() {
     ImGuiStyle& style = ImGui::GetStyle();
     style.WindowRounding = 0.0f;
@@ -120,11 +118,11 @@ static void SetupStyle() {
     style.ItemSpacing = ImVec2(8, 8);
 
     ImVec4* colors = style.Colors;
-    colors[ImGuiCol_WindowBg]       = ImVec4(0.08f, 0.06f, 0.10f, 0.98f); // Fundo escuro
-    colors[ImGuiCol_Border]         = ImVec4(0.55f, 0.20f, 0.90f, 1.00f); // Borda Roxa
+    colors[ImGuiCol_WindowBg]       = ImVec4(0.08f, 0.06f, 0.10f, 0.98f);
+    colors[ImGuiCol_Border]         = ImVec4(0.55f, 0.20f, 0.90f, 1.00f);
     colors[ImGuiCol_Tab]            = ImVec4(0.10f, 0.08f, 0.15f, 1.00f);
+    // colors[ImGuiCol_TabActive]   = ImVec4(0.55f, 0.20f, 0.90f, 1.00f); // Removido para compatibilidade
     colors[ImGuiCol_TabHovered]     = ImVec4(0.55f, 0.20f, 0.90f, 0.80f);
-    colors[ImGuiCol_TabActive]      = ImVec4(0.55f, 0.20f, 0.90f, 1.00f); // Aba ativa Roxa
     colors[ImGuiCol_FrameBg]        = ImVec4(0.15f, 0.12f, 0.20f, 1.00f);
     colors[ImGuiCol_CheckMark]      = ImVec4(0.55f, 0.20f, 0.90f, 1.00f);
     colors[ImGuiCol_SliderGrab]     = ImVec4(0.55f, 0.20f, 0.90f, 1.00f);
@@ -167,7 +165,7 @@ static void DrawAndTick(Process& mem) {
         if (!(hp > 0.0f) || !(hpMax > 0.0f) || hp > hpMax + 100.0f) continue;
 
         Vec3 feet = mem.Read<Vec3>(ped + off::Position);
-        Vec3 head = feet; head.z += (g_cfg.aimBone == 0 ? 0.75f : 0.45f); // Cabeça ou Peito
+        Vec3 head = feet; head.z += (g_cfg.aimBone == 0 ? 0.75f : 0.45f);
 
         ImVec2 feetI, headI;
         if (!W2S(feet, feetI, vm, display) || !W2S(head, headI, vm, display)) continue;
@@ -179,12 +177,10 @@ static void DrawAndTick(Process& mem) {
                 float x = headI.x - w * 0.5f;
                 float y = headI.y;
 
-                // Desenho do Box (Estático ou Cantos)
                 if (g_cfg.boxStyle == 0) {
                     draw->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(140, 50, 230, 255), 0.0f, 0, 1.5f);
                 } else {
                     float cx = w * 0.25f; float cy = h * 0.25f;
-                    // Desenha os 4 cantos
                     draw->AddLine(ImVec2(x, y), ImVec2(x + cx, y), IM_COL32(140, 50, 230, 255), 1.5f);
                     draw->AddLine(ImVec2(x, y), ImVec2(x, y + cy), IM_COL32(140, 50, 230, 255), 1.5f);
                     draw->AddLine(ImVec2(x + w, y), ImVec2(x + w - cx, y), IM_COL32(140, 50, 230, 255), 1.5f);
@@ -195,12 +191,11 @@ static void DrawAndTick(Process& mem) {
                     draw->AddLine(ImVec2(x + w, y + h), ImVec2(x + w, y + h - cy), IM_COL32(140, 50, 230, 255), 1.5f);
                 }
 
-                // Barra de vida
                 float hpFrac = std::clamp(hp / hpMax, 0.0f, 1.0f);
-                if (g_cfg.healthStyle == 0) { // Lateral
+                if (g_cfg.healthStyle == 0) {
                     draw->AddRectFilled(ImVec2(x - 4, y), ImVec2(x - 2, y + h), IM_COL32(0, 0, 0, 200));
                     draw->AddRectFilled(ImVec2(x - 4, y + h * (1.0f - hpFrac)), ImVec2(x - 2, y + h), IM_COL32(140, 50, 230, 255));
-                } else { // Fundo
+                } else {
                     draw->AddRectFilled(ImVec2(x, y + h + 2), ImVec2(x + w, y + h + 5), IM_COL32(0, 0, 0, 200));
                     draw->AddRectFilled(ImVec2(x, y + h + 2), ImVec2(x + w * hpFrac, y + h + 5), IM_COL32(140, 50, 230, 255));
                 }
@@ -231,8 +226,8 @@ static void DrawAndTick(Process& mem) {
         float dxPx = (bestScreen.x + jitterDist(gen)) - cross.x;
         float dyPx = (bestScreen.y + jitterDist(gen)) - cross.y;
 
-        accX += dxPx * g_cfg.aimGain / std::max(1.0f, g_cfg.smoothH);
-        accY += dyPx * g_cfg.aimGain / std::max(1.0f, g_cfg.smoothV);
+        accX += dxPx * g_cfg.aimGain / (std::max)(1.0f, g_cfg.smoothH);
+        accY += dyPx * g_cfg.aimGain / (std::max)(1.0f, g_cfg.smoothV);
         
         int mx = (int)accX; int my = (int)accY;
         accX -= (float)mx; accY -= (float)my;
@@ -242,9 +237,6 @@ static void DrawAndTick(Process& mem) {
     }
 }
 
-// =====================================================================
-// [ D3D11 / IMGUI SETUP ]
-// =====================================================================
 static ID3D11Device* g_device = nullptr;
 static ID3D11DeviceContext* g_context = nullptr;
 static IDXGISwapChain* g_swap = nullptr;
@@ -317,7 +309,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             TranslateMessage(&msg); DispatchMessageW(&msg); continue; 
         }
 
-        bool toggleKey = (GetAsyncKeyState(VK_X) & 0x8000) != 0;
+        bool toggleKey = (GetAsyncKeyState(0x58) & 0x8000) != 0; // 0x58 é a tecla X
         if (toggleKey && !prevInsert) {
             g_cfg.menuOpen = !g_cfg.menuOpen;
             LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
@@ -334,11 +326,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         ImGui_ImplDX11_NewFrame(); ImGui_ImplWin32_NewFrame(); ImGui::NewFrame();
 
         if (g_cfg.menuOpen) {
-            // Tamanho fixo para o menu não ficar se mexendo
             ImGui::SetNextWindowSize(ImVec2(500, 400), ImGuiCond_FirstUseEver);
             ImGui::Begin("SKRIPT.gg v3 - GTA 5", nullptr, ImGuiWindowFlags_NoCollapse);
             
-            // Sistema de Abas
             if (ImGui::BeginTabBar("MenuTabs")) {
                 if (ImGui::BeginTabItem("Visuals")) {
                     ImGui::Spacing(); ImGui::Spacing();
