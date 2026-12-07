@@ -137,6 +137,14 @@ static void DrawAndTick(Process& mem) {
     const ImVec2 cross = { display.x * 0.5f, display.y * 0.5f };
 
     const uintptr_t world = mem.Read<uintptr_t>(mem.base + off::World);
+    const uintptr_t replay = mem.Read<uintptr_t>(mem.base + off::ReplayInterface);
+
+    // --- DEBUG NA TELA ---
+    char dbgText[256];
+    sprintf_s(dbgText, "World: 0x%llX | Replay: 0x%llX", world, replay);
+    ImGui::GetForegroundDrawList()->AddText(ImVec2(20, 20), IM_COL32(255, 255, 0, 255), dbgText);
+    // ---------------------
+
     if (!world) return;
 
     float vm[16]{};
