@@ -24,13 +24,11 @@ namespace off {
     inline constexpr uintptr_t World           = 0x25B14B0;
     inline constexpr uintptr_t LocalPlayer     = 0x8;
     inline constexpr uintptr_t ViewMatrix      = 0x20;
-
     inline constexpr uintptr_t ReplayInterface = 0x1FBD4F0;
     inline constexpr uintptr_t PedInterface    = 0x18;
     inline constexpr uintptr_t PedList         = 0x100;
     inline constexpr uintptr_t PedCount        = 0x108;
     inline constexpr uintptr_t PedStride       = 0x10;
-
     inline constexpr uintptr_t Health          = 0x280;
     inline constexpr uintptr_t MaxHealth       = 0x284;
     inline constexpr uintptr_t Position        = 0x50;
@@ -39,11 +37,16 @@ namespace off {
 struct Settings {
     bool espOn = true;
     bool aimOn = true;
-    bool aimDrawFov = true;
-    float aimFov = 40.0f;
-    float aimSmooth = 8.0f;
+    bool drawFov = true;
+    bool skeleton = true;
+    float aimFov = 60.0f;
+    float smoothH = 36.0f;
+    float smoothV = 36.0f;
     float aimGain = 0.5f;
-    int aimKey = VK_XBUTTON2;
+    int aimKey = VK_XBUTTON2; 
+    int aimBone = 0; // 0 = Cabeça, 1 = Peito
+    int boxStyle = 0; // 0 = Estático, 1 = Cantos
+    int healthStyle = 0; // 0 = Lateral, 1 = Fundo
     bool menuOpen = true;
 } g_cfg;
 
@@ -76,7 +79,6 @@ public:
         MODULEENTRY32W me{ sizeof(me) };
         if (Module32FirstW(modSnap, &me)) { base = reinterpret_cast<uintptr_t>(me.modBaseAddr); }
         CloseHandle(modSnap);
-
         if (!base) { CloseHandle(handle); handle = nullptr; return false; }
         return true;
     }
@@ -96,46 +98,37 @@ static bool W2S(const Vec3& world, ImVec2& out, const float m[16], const ImVec2&
     const float cy = world.x * m[1] + world.y * m[5] + world.z * m[9]  + m[13];
     const float cw = world.x * m[3] + world.y * m[7] + world.z * m[11] + m[15];
     if (cw < 0.1f) return false;
-    const float nx = cx / cw;
-    const float ny = cy / cw;
-    out.x = (nx + 1.0f) * 0.5f * display.x;
-    out.y = (1.0f - ny) * 0.5f * display.y;
+    out.x = (cx / cw + 1.0f) * 0.5f * display.x;
+    out.y = (1.0f - cy / cw) * 0.5f * display.y;
     return out.x > -4000.0f && out.x < display.x + 4000.0f && out.y > -4000.0f && out.y < display.y + 4000.0f;
 }
 
 static void MoveMouse(int dx, int dy) {
-    INPUT in{};
-    in.type = INPUT_MOUSE;
-    in.mi.dx = dx;
-    in.mi.dy = dy;
-    in.mi.dwFlags = MOUSEEVENTF_MOVE;
+    INPUT in{}; in.type = INPUT_MOUSE; in.mi.dx = dx; in.mi.dy = dy; in.mi.dwFlags = MOUSEEVENTF_MOVE;
     SendInput(1, &in, sizeof(in));
 }
 
+// =====================================================================
+// [ ESTILO DO IMGUI — ROXO NEON E ABAS ]
+// =====================================================================
 static void SetupStyle() {
     ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 8.0f;
-    style.FrameRounding = 4.0f;
-    style.PopupRounding = 4.0f;
-    style.ScrollbarRounding = 4.0f;
-    style.GrabRounding = 4.0f;
-    style.WindowPadding = ImVec2(15, 15);
-    style.FramePadding = ImVec2(10, 5);
-    style.ItemSpacing = ImVec2(10, 8);
-    style.WindowBorderSize = 1.0f;
+    style.WindowRounding = 0.0f;
+    style.FrameRounding = 3.0f;
+    style.WindowPadding = ImVec2(0, 0);
+    style.FramePadding = ImVec2(8, 4);
+    style.ItemSpacing = ImVec2(8, 8);
 
     ImVec4* colors = style.Colors;
-    colors[ImGuiCol_WindowBg]       = ImVec4(0.06f, 0.06f, 0.08f, 0.95f);
-    colors[ImGuiCol_Border]         = ImVec4(0.25f, 0.20f, 0.35f, 0.60f);
-    colors[ImGuiCol_FrameBg]        = ImVec4(0.12f, 0.12f, 0.16f, 1.00f);
-    colors[ImGuiCol_FrameBgHovered] = ImVec4(0.20f, 0.18f, 0.30f, 1.00f);
-    colors[ImGuiCol_FrameBgActive]  = ImVec4(0.30f, 0.25f, 0.45f, 1.00f);
-    colors[ImGuiCol_CheckMark]      = ImVec4(0.65f, 0.45f, 1.00f, 1.00f);
-    colors[ImGuiCol_SliderGrab]     = ImVec4(0.65f, 0.45f, 1.00f, 1.00f);
-    colors[ImGuiCol_SliderGrabActive]= ImVec4(0.75f, 0.55f, 1.00f, 1.00f);
-    colors[ImGuiCol_Button]         = ImVec4(0.65f, 0.45f, 1.00f, 0.50f);
-    colors[ImGuiCol_ButtonHovered]  = ImVec4(0.65f, 0.45f, 1.00f, 0.80f);
-    colors[ImGuiCol_ButtonActive]   = ImVec4(0.65f, 0.45f, 1.00f, 1.00f);
+    colors[ImGuiCol_WindowBg]       = ImVec4(0.08f, 0.06f, 0.10f, 0.98f); // Fundo escuro
+    colors[ImGuiCol_Border]         = ImVec4(0.55f, 0.20f, 0.90f, 1.00f); // Borda Roxa
+    colors[ImGuiCol_Tab]            = ImVec4(0.10f, 0.08f, 0.15f, 1.00f);
+    colors[ImGuiCol_TabHovered]     = ImVec4(0.55f, 0.20f, 0.90f, 0.80f);
+    colors[ImGuiCol_TabActive]      = ImVec4(0.55f, 0.20f, 0.90f, 1.00f); // Aba ativa Roxa
+    colors[ImGuiCol_FrameBg]        = ImVec4(0.15f, 0.12f, 0.20f, 1.00f);
+    colors[ImGuiCol_CheckMark]      = ImVec4(0.55f, 0.20f, 0.90f, 1.00f);
+    colors[ImGuiCol_SliderGrab]     = ImVec4(0.55f, 0.20f, 0.90f, 1.00f);
+    colors[ImGuiCol_Button]         = ImVec4(0.55f, 0.20f, 0.90f, 0.60f);
 }
 
 static float accX = 0.0f, accY = 0.0f;
@@ -152,7 +145,6 @@ static void DrawAndTick(Process& mem) {
     SIZE_T r; ReadProcessMemory(mem.handle, (LPCVOID)(world + off::ViewMatrix), vm, sizeof(vm), &r);
 
     const uintptr_t localPed = mem.Read<uintptr_t>(world + off::LocalPlayer);
-    
     const uintptr_t replay = mem.Read<uintptr_t>(mem.base + off::ReplayInterface);
     if (!replay) return;
     const uintptr_t pedIf = mem.Read<uintptr_t>(replay + off::PedInterface);
@@ -175,7 +167,7 @@ static void DrawAndTick(Process& mem) {
         if (!(hp > 0.0f) || !(hpMax > 0.0f) || hp > hpMax + 100.0f) continue;
 
         Vec3 feet = mem.Read<Vec3>(ped + off::Position);
-        Vec3 head = feet; head.z += 0.75f;
+        Vec3 head = feet; head.z += (g_cfg.aimBone == 0 ? 0.75f : 0.45f); // Cabeça ou Peito
 
         ImVec2 feetI, headI;
         if (!W2S(feet, feetI, vm, display) || !W2S(head, headI, vm, display)) continue;
@@ -186,10 +178,32 @@ static void DrawAndTick(Process& mem) {
                 float w = h * 0.45f;
                 float x = headI.x - w * 0.5f;
                 float y = headI.y;
-                draw->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(0, 255, 100, 255), 0.0f, 0, 1.5f);
+
+                // Desenho do Box (Estático ou Cantos)
+                if (g_cfg.boxStyle == 0) {
+                    draw->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(140, 50, 230, 255), 0.0f, 0, 1.5f);
+                } else {
+                    float cx = w * 0.25f; float cy = h * 0.25f;
+                    // Desenha os 4 cantos
+                    draw->AddLine(ImVec2(x, y), ImVec2(x + cx, y), IM_COL32(140, 50, 230, 255), 1.5f);
+                    draw->AddLine(ImVec2(x, y), ImVec2(x, y + cy), IM_COL32(140, 50, 230, 255), 1.5f);
+                    draw->AddLine(ImVec2(x + w, y), ImVec2(x + w - cx, y), IM_COL32(140, 50, 230, 255), 1.5f);
+                    draw->AddLine(ImVec2(x + w, y), ImVec2(x + w, y + cy), IM_COL32(140, 50, 230, 255), 1.5f);
+                    draw->AddLine(ImVec2(x, y + h), ImVec2(x + cx, y + h), IM_COL32(140, 50, 230, 255), 1.5f);
+                    draw->AddLine(ImVec2(x, y + h), ImVec2(x, y + h - cy), IM_COL32(140, 50, 230, 255), 1.5f);
+                    draw->AddLine(ImVec2(x + w, y + h), ImVec2(x + w - cx, y + h), IM_COL32(140, 50, 230, 255), 1.5f);
+                    draw->AddLine(ImVec2(x + w, y + h), ImVec2(x + w, y + h - cy), IM_COL32(140, 50, 230, 255), 1.5f);
+                }
+
+                // Barra de vida
                 float hpFrac = std::clamp(hp / hpMax, 0.0f, 1.0f);
-                draw->AddRectFilled(ImVec2(x - 6, y), ImVec2(x - 3, y + h), IM_COL32(0, 0, 0, 200));
-                draw->AddRectFilled(ImVec2(x - 6, y + h * (1.0f - hpFrac)), ImVec2(x - 3, y + h), IM_COL32(0, 255, 100, 255));
+                if (g_cfg.healthStyle == 0) { // Lateral
+                    draw->AddRectFilled(ImVec2(x - 4, y), ImVec2(x - 2, y + h), IM_COL32(0, 0, 0, 200));
+                    draw->AddRectFilled(ImVec2(x - 4, y + h * (1.0f - hpFrac)), ImVec2(x - 2, y + h), IM_COL32(140, 50, 230, 255));
+                } else { // Fundo
+                    draw->AddRectFilled(ImVec2(x, y + h + 2), ImVec2(x + w, y + h + 5), IM_COL32(0, 0, 0, 200));
+                    draw->AddRectFilled(ImVec2(x, y + h + 2), ImVec2(x + w * hpFrac, y + h + 5), IM_COL32(140, 50, 230, 255));
+                }
             }
         }
 
@@ -205,37 +219,32 @@ static void DrawAndTick(Process& mem) {
         }
     }
 
-    if (g_cfg.aimOn && g_cfg.aimDrawFov) {
-        draw->AddCircle(cross, g_cfg.aimFov, IM_COL32(255, 255, 255, 60), 64, 1.0f);
+    if (g_cfg.aimOn && g_cfg.drawFov) {
+        draw->AddCircle(cross, g_cfg.aimFov, IM_COL32(140, 50, 230, 100), 64, 1.0f);
     }
 
     if (found) {
         static std::random_device rd;
         static std::mt19937 gen(rd());
-        std::uniform_real_distribution<float> jitterDist(-1.5f, 1.5f);
-        float jitterX = jitterDist(gen);
-        float jitterY = jitterDist(gen);
-
-        float dxPx = (bestScreen.x + jitterX) - cross.x;
-        float dyPx = (bestScreen.y + jitterY) - cross.y;
-
-        std::uniform_real_distribution<float> smoothDist(7.0f, 11.0f);
-        float currentSmooth = smoothDist(gen);
-
-        accX += dxPx * g_cfg.aimGain / currentSmooth;
-        accY += dyPx * g_cfg.aimGain / currentSmooth;
+        std::uniform_real_distribution<float> jitterDist(-1.0f, 1.0f);
         
-        int mx = (int)accX; 
-        int my = (int)accY;
-        accX -= (float)mx; 
-        accY -= (float)my;
+        float dxPx = (bestScreen.x + jitterDist(gen)) - cross.x;
+        float dyPx = (bestScreen.y + jitterDist(gen)) - cross.y;
+
+        accX += dxPx * g_cfg.aimGain / std::max(1.0f, g_cfg.smoothH);
+        accY += dyPx * g_cfg.aimGain / std::max(1.0f, g_cfg.smoothV);
         
+        int mx = (int)accX; int my = (int)accY;
+        accX -= (float)mx; accY -= (float)my;
         if (mx || my) MoveMouse(mx, my);
     } else {
         accX = accY = 0.0f;
     }
 }
 
+// =====================================================================
+// [ D3D11 / IMGUI SETUP ]
+// =====================================================================
 static ID3D11Device* g_device = nullptr;
 static ID3D11DeviceContext* g_context = nullptr;
 static IDXGISwapChain* g_swap = nullptr;
@@ -305,55 +314,71 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     MSG msg{};
     while (msg.message != WM_QUIT) {
         if (PeekMessageW(&msg, nullptr, 0U, 0U, PM_REMOVE)) { 
-            TranslateMessage(&msg); 
-            DispatchMessageW(&msg); 
-            continue; 
+            TranslateMessage(&msg); DispatchMessageW(&msg); continue; 
         }
 
-                bool insert = (GetAsyncKeyState(VK_DELETE) & 0x8000) != 0;
-        if (insert && !prevInsert) {
+        bool toggleKey = (GetAsyncKeyState(VK_X) & 0x8000) != 0;
+        if (toggleKey && !prevInsert) {
             g_cfg.menuOpen = !g_cfg.menuOpen;
-            
-            // Mágica do clique: remove o "atravessa clique" quando o menu abre
             LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            if (g_cfg.menuOpen) {
-                exStyle &= ~WS_EX_TRANSPARENT;
-            } else {
-                exStyle |= WS_EX_TRANSPARENT;
-            }
+            if (g_cfg.menuOpen) exStyle &= ~WS_EX_TRANSPARENT;
+            else exStyle |= WS_EX_TRANSPARENT;
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
             SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
         }
-        prevInsert = insert;
+        prevInsert = toggleKey;
         
         io.MouseDrawCursor = g_cfg.menuOpen;
-
         if (!attached) attached = mem.Attach(L"GTAProcess");
 
-        ImGui_ImplDX11_NewFrame(); 
-        ImGui_ImplWin32_NewFrame(); 
-        ImGui::NewFrame();
+        ImGui_ImplDX11_NewFrame(); ImGui_ImplWin32_NewFrame(); ImGui::NewFrame();
 
         if (g_cfg.menuOpen) {
-            ImGui::Begin("V Overlay", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize);
+            // Tamanho fixo para o menu não ficar se mexendo
+            ImGui::SetNextWindowSize(ImVec2(500, 400), ImGuiCond_FirstUseEver);
+            ImGui::Begin("SKRIPT.gg v3 - GTA 5", nullptr, ImGuiWindowFlags_NoCollapse);
             
-            ImGui::TextColored(ImVec4(0.65f, 0.45f, 1.0f, 1.0f), "VISUALS");
-            ImGui::Separator();
-            ImGui::Checkbox("ESP Box", &g_cfg.espOn);
-            ImGui::Spacing();
-
-            ImGui::TextColored(ImVec4(0.65f, 0.45f, 1.0f, 1.0f), "AIMBOT");
-            ImGui::Separator();
-            ImGui::Checkbox("Ativar Aimbot", &g_cfg.aimOn);
-            ImGui::Checkbox("Desenhar FOV", &g_cfg.aimDrawFov);
-            ImGui::SliderFloat("FOV", &g_cfg.aimFov, 20.0f, 600.0f, "%.0f px");
-            ImGui::SliderFloat("Smooth", &g_cfg.aimSmooth, 1.0f, 20.0f, "%.1f");
-            ImGui::SliderFloat("Gain", &g_cfg.aimGain, 0.1f, 2.0f, "%.2f");
-            
-            ImGui::Spacing();
-            ImGui::Text("Status: %s", attached ? "Conectado" : "Aguardando GTA");
-            ImGui::Text("Mira: Mouse 5 | Menu: INSERT");
-            
+            // Sistema de Abas
+            if (ImGui::BeginTabBar("MenuTabs")) {
+                if (ImGui::BeginTabItem("Visuals")) {
+                    ImGui::Spacing(); ImGui::Spacing();
+                    ImGui::Checkbox("Habilitado", &g_cfg.espOn);
+                    ImGui::Spacing();
+                    
+                    const char* boxStyles[] = { "Estático", "Cantos" };
+                    ImGui::Combo("Estilo do Box", &g_cfg.boxStyle, boxStyles, IM_ARRAYSIZE(boxStyles));
+                    
+                    const char* hpStyles[] = { "Lateral", "Fundo" };
+                    ImGui::Combo("Estilo da Barra de Vida", &g_cfg.healthStyle, hpStyles, IM_ARRAYSIZE(hpStyles));
+                    
+                    ImGui::EndTabItem();
+                }
+                
+                if (ImGui::BeginTabItem("Aimbot")) {
+                    ImGui::Spacing(); ImGui::Spacing();
+                    ImGui::Checkbox("Habilitado", &g_cfg.aimOn);
+                    ImGui::Checkbox("Mostrar FOV", &g_cfg.drawFov);
+                    ImGui::Spacing();
+                    
+                    ImGui::SliderFloat("Horizontal Smoothing", &g_cfg.smoothH, 1.0f, 100.0f, "%.0f");
+                    ImGui::SliderFloat("Vertical Smoothing", &g_cfg.smoothV, 1.0f, 100.0f, "%.0f");
+                    ImGui::SliderFloat("Campo de Visão (FOV)", &g_cfg.aimFov, 10.0f, 400.0f, "%.0f");
+                    
+                    const char* bones[] = { "Cabeça", "Peito" };
+                    ImGui::Combo("Aimbot Bone", &g_cfg.aimBone, bones, IM_ARRAYSIZE(bones));
+                    
+                    ImGui::EndTabItem();
+                }
+                
+                if (ImGui::BeginTabItem("Settings")) {
+                    ImGui::Spacing(); ImGui::Spacing();
+                    ImGui::Text("Status: %s", attached ? "Conectado ao FiveM" : "Aguardando Jogo");
+                    ImGui::Text("Hotkey Menu: X");
+                    ImGui::Text("Hotkey Mira: Mouse 5");
+                    ImGui::EndTabItem();
+                }
+                ImGui::EndTabBar();
+            }
             ImGui::End();
         }
 
