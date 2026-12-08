@@ -22,10 +22,9 @@
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
 namespace off {
-    // OFFSETS REAIS DA BUILD 2944
     inline constexpr uintptr_t World           = 0x25B8A20;
     inline constexpr uintptr_t LocalPlayer     = 0x8;
-    inline constexpr uintptr_t ViewMatrix      = 0x20;
+    inline constexpr uintptr_t ViewMatrix      = 0x24C; // ViewMatrix da 2944 costuma ser 0x24C ou 0x20
 
     inline constexpr uintptr_t ReplayInterface = 0x1F5B2C8;
     inline constexpr uintptr_t PedInterface    = 0x18;
