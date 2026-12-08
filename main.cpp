@@ -1,5 +1,5 @@
-// language: C++, file: main.cpp, target: x64 Release
-#define NOMINMAX // Impede o Windows de quebrar o std::max
+// language: C++, file: main.cpp, target: FiveM b2944 - Premium UI
+#define NOMINMAX
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi.h>
@@ -21,25 +21,27 @@
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
+// OFFSETS CRAVADOS PARA A BUILD 2944
 namespace off {
-    inline constexpr uintptr_t World           = 0x25B14B0;
+    inline constexpr uintptr_t World           = 0x25B8A20;
     inline constexpr uintptr_t LocalPlayer     = 0x8;
     inline constexpr uintptr_t ViewMatrix      = 0x20;
-    inline constexpr uintptr_t ReplayInterface = 0x1FBD4F0;
+
+    inline constexpr uintptr_t ReplayInterface = 0x1F5B2C8;
     inline constexpr uintptr_t PedInterface    = 0x18;
     inline constexpr uintptr_t PedList         = 0x100;
     inline constexpr uintptr_t PedCount        = 0x108;
     inline constexpr uintptr_t PedStride       = 0x10;
+
     inline constexpr uintptr_t Health          = 0x280;
-    inline constexpr uintptr_t MaxHealth       = 0x284;
-    inline constexpr uintptr_t Position        = 0x50;
+    inline constexpr uintptr_t MaxHealth       = 0x2A4; // Ajustado para a 2944
+    inline constexpr uintptr_t Position        = 0x90;  // Ajustado para a 2944
 }
 
 struct Settings {
     bool espOn = true;
     bool aimOn = true;
     bool drawFov = true;
-    bool skeleton = true;
     float aimFov = 60.0f;
     float smoothH = 36.0f;
     float smoothV = 36.0f;
@@ -48,6 +50,7 @@ struct Settings {
     int aimBone = 0; 
     int boxStyle = 0; 
     int healthStyle = 0; 
+    int currentTab = 0;
     bool menuOpen = true;
 } g_cfg;
 
@@ -109,24 +112,31 @@ static void MoveMouse(int dx, int dy) {
     SendInput(1, &in, sizeof(in));
 }
 
+// ESTILO PROFISSIONAL SKRIPT
 static void SetupStyle() {
     ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 0.0f;
-    style.FrameRounding = 3.0f;
+    style.WindowRounding = 4.0f;
+    style.ChildRounding = 4.0f;
+    style.FrameRounding = 4.0f;
+    style.PopupRounding = 4.0f;
+    style.ScrollbarRounding = 4.0f;
+    style.GrabRounding = 4.0f;
     style.WindowPadding = ImVec2(0, 0);
-    style.FramePadding = ImVec2(8, 4);
-    style.ItemSpacing = ImVec2(8, 8);
+    style.FramePadding = ImVec2(6, 4);
+    style.ItemSpacing = ImVec2(10, 10);
 
     ImVec4* colors = style.Colors;
-    colors[ImGuiCol_WindowBg]       = ImVec4(0.08f, 0.06f, 0.10f, 0.98f);
-    colors[ImGuiCol_Border]         = ImVec4(0.55f, 0.20f, 0.90f, 1.00f);
-    colors[ImGuiCol_Tab]            = ImVec4(0.10f, 0.08f, 0.15f, 1.00f);
-    // colors[ImGuiCol_TabActive]   = ImVec4(0.55f, 0.20f, 0.90f, 1.00f); // Removido para compatibilidade
-    colors[ImGuiCol_TabHovered]     = ImVec4(0.55f, 0.20f, 0.90f, 0.80f);
-    colors[ImGuiCol_FrameBg]        = ImVec4(0.15f, 0.12f, 0.20f, 1.00f);
-    colors[ImGuiCol_CheckMark]      = ImVec4(0.55f, 0.20f, 0.90f, 1.00f);
-    colors[ImGuiCol_SliderGrab]     = ImVec4(0.55f, 0.20f, 0.90f, 1.00f);
-    colors[ImGuiCol_Button]         = ImVec4(0.55f, 0.20f, 0.90f, 0.60f);
+    colors[ImGuiCol_WindowBg]       = ImVec4(0.06f, 0.05f, 0.08f, 0.98f);
+    colors[ImGuiCol_Border]         = ImVec4(0.40f, 0.15f, 0.65f, 1.00f);
+    colors[ImGuiCol_FrameBg]        = ImVec4(0.12f, 0.10f, 0.15f, 1.00f);
+    colors[ImGuiCol_FrameBgHovered] = ImVec4(0.20f, 0.15f, 0.25f, 1.00f);
+    colors[ImGuiCol_CheckMark]      = ImVec4(0.65f, 0.25f, 1.00f, 1.00f);
+    colors[ImGuiCol_SliderGrab]     = ImVec4(0.65f, 0.25f, 1.00f, 1.00f);
+    colors[ImGuiCol_SliderGrabActive]= ImVec4(0.75f, 0.35f, 1.00f, 1.00f);
+    colors[ImGuiCol_Button]         = ImVec4(0.65f, 0.25f, 1.00f, 0.20f);
+    colors[ImGuiCol_ButtonHovered]  = ImVec4(0.65f, 0.25f, 1.00f, 0.40f);
+    colors[ImGuiCol_ButtonActive]   = ImVec4(0.65f, 0.25f, 1.00f, 0.60f);
+    colors[ImGuiCol_Text]           = ImVec4(0.90f, 0.90f, 0.90f, 1.00f);
 }
 
 static float accX = 0.0f, accY = 0.0f;
@@ -139,22 +149,15 @@ static void DrawAndTick(Process& mem) {
     const uintptr_t world = mem.Read<uintptr_t>(mem.base + off::World);
     const uintptr_t replay = mem.Read<uintptr_t>(mem.base + off::ReplayInterface);
 
-    // --- DEBUG NA TELA ---
-    char dbgText[256];
-    sprintf_s(dbgText, "World: 0x%llX | Replay: 0x%llX", world, replay);
-    ImGui::GetForegroundDrawList()->AddText(ImVec2(20, 20), IM_COL32(255, 255, 0, 255), dbgText);
-    // ---------------------
-
-    if (!world) return;
+    if (!world || !replay) return;
 
     float vm[16]{};
     SIZE_T r; ReadProcessMemory(mem.handle, (LPCVOID)(world + off::ViewMatrix), vm, sizeof(vm), &r);
 
     const uintptr_t localPed = mem.Read<uintptr_t>(world + off::LocalPlayer);
-    const uintptr_t replay = mem.Read<uintptr_t>(mem.base + off::ReplayInterface);
-    if (!replay) return;
     const uintptr_t pedIf = mem.Read<uintptr_t>(replay + off::PedInterface);
     if (!pedIf) return;
+    
     const uintptr_t pedList = mem.Read<uintptr_t>(pedIf + off::PedList);
     const int count = mem.Read<int>(pedIf + off::PedCount);
 
@@ -186,26 +189,26 @@ static void DrawAndTick(Process& mem) {
                 float y = headI.y;
 
                 if (g_cfg.boxStyle == 0) {
-                    draw->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(140, 50, 230, 255), 0.0f, 0, 1.5f);
+                    draw->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(166, 64, 255, 255), 0.0f, 0, 1.5f);
                 } else {
                     float cx = w * 0.25f; float cy = h * 0.25f;
-                    draw->AddLine(ImVec2(x, y), ImVec2(x + cx, y), IM_COL32(140, 50, 230, 255), 1.5f);
-                    draw->AddLine(ImVec2(x, y), ImVec2(x, y + cy), IM_COL32(140, 50, 230, 255), 1.5f);
-                    draw->AddLine(ImVec2(x + w, y), ImVec2(x + w - cx, y), IM_COL32(140, 50, 230, 255), 1.5f);
-                    draw->AddLine(ImVec2(x + w, y), ImVec2(x + w, y + cy), IM_COL32(140, 50, 230, 255), 1.5f);
-                    draw->AddLine(ImVec2(x, y + h), ImVec2(x + cx, y + h), IM_COL32(140, 50, 230, 255), 1.5f);
-                    draw->AddLine(ImVec2(x, y + h), ImVec2(x, y + h - cy), IM_COL32(140, 50, 230, 255), 1.5f);
-                    draw->AddLine(ImVec2(x + w, y + h), ImVec2(x + w - cx, y + h), IM_COL32(140, 50, 230, 255), 1.5f);
-                    draw->AddLine(ImVec2(x + w, y + h), ImVec2(x + w, y + h - cy), IM_COL32(140, 50, 230, 255), 1.5f);
+                    draw->AddLine(ImVec2(x, y), ImVec2(x + cx, y), IM_COL32(166, 64, 255, 255), 1.5f);
+                    draw->AddLine(ImVec2(x, y), ImVec2(x, y + cy), IM_COL32(166, 64, 255, 255), 1.5f);
+                    draw->AddLine(ImVec2(x + w, y), ImVec2(x + w - cx, y), IM_COL32(166, 64, 255, 255), 1.5f);
+                    draw->AddLine(ImVec2(x + w, y), ImVec2(x + w, y + cy), IM_COL32(166, 64, 255, 255), 1.5f);
+                    draw->AddLine(ImVec2(x, y + h), ImVec2(x + cx, y + h), IM_COL32(166, 64, 255, 255), 1.5f);
+                    draw->AddLine(ImVec2(x, y + h), ImVec2(x, y + h - cy), IM_COL32(166, 64, 255, 255), 1.5f);
+                    draw->AddLine(ImVec2(x + w, y + h), ImVec2(x + w - cx, y + h), IM_COL32(166, 64, 255, 255), 1.5f);
+                    draw->AddLine(ImVec2(x + w, y + h), ImVec2(x + w, y + h - cy), IM_COL32(166, 64, 255, 255), 1.5f);
                 }
 
                 float hpFrac = std::clamp(hp / hpMax, 0.0f, 1.0f);
                 if (g_cfg.healthStyle == 0) {
                     draw->AddRectFilled(ImVec2(x - 4, y), ImVec2(x - 2, y + h), IM_COL32(0, 0, 0, 200));
-                    draw->AddRectFilled(ImVec2(x - 4, y + h * (1.0f - hpFrac)), ImVec2(x - 2, y + h), IM_COL32(140, 50, 230, 255));
+                    draw->AddRectFilled(ImVec2(x - 4, y + h * (1.0f - hpFrac)), ImVec2(x - 2, y + h), IM_COL32(166, 64, 255, 255));
                 } else {
                     draw->AddRectFilled(ImVec2(x, y + h + 2), ImVec2(x + w, y + h + 5), IM_COL32(0, 0, 0, 200));
-                    draw->AddRectFilled(ImVec2(x, y + h + 2), ImVec2(x + w * hpFrac, y + h + 5), IM_COL32(140, 50, 230, 255));
+                    draw->AddRectFilled(ImVec2(x, y + h + 2), ImVec2(x + w * hpFrac, y + h + 5), IM_COL32(166, 64, 255, 255));
                 }
             }
         }
@@ -223,7 +226,7 @@ static void DrawAndTick(Process& mem) {
     }
 
     if (g_cfg.aimOn && g_cfg.drawFov) {
-        draw->AddCircle(cross, g_cfg.aimFov, IM_COL32(140, 50, 230, 100), 64, 1.0f);
+        draw->AddCircle(cross, g_cfg.aimFov, IM_COL32(166, 64, 255, 100), 64, 1.0f);
     }
 
     if (found) {
@@ -317,7 +320,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             TranslateMessage(&msg); DispatchMessageW(&msg); continue; 
         }
 
-        bool toggleKey = (GetAsyncKeyState(0x58) & 0x8000) != 0; // 0x58 é a tecla X
+        bool toggleKey = (GetAsyncKeyState(0x58) & 0x8000) != 0; // Tecla X
         if (toggleKey && !prevInsert) {
             g_cfg.menuOpen = !g_cfg.menuOpen;
             LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
@@ -334,49 +337,55 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         ImGui_ImplDX11_NewFrame(); ImGui_ImplWin32_NewFrame(); ImGui::NewFrame();
 
         if (g_cfg.menuOpen) {
-            ImGui::SetNextWindowSize(ImVec2(500, 400), ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowSize(ImVec2(550, 450), ImGuiCond_FirstUseEver);
             ImGui::Begin("SKRIPT.gg v3 - GTA 5", nullptr, ImGuiWindowFlags_NoCollapse);
             
-            if (ImGui::BeginTabBar("MenuTabs")) {
-                if (ImGui::BeginTabItem("Visuals")) {
-                    ImGui::Spacing(); ImGui::Spacing();
-                    ImGui::Checkbox("Habilitado", &g_cfg.espOn);
-                    ImGui::Spacing();
-                    
-                    const char* boxStyles[] = { "Estático", "Cantos" };
-                    ImGui::Combo("Estilo do Box", &g_cfg.boxStyle, boxStyles, IM_ARRAYSIZE(boxStyles));
-                    
-                    const char* hpStyles[] = { "Lateral", "Fundo" };
-                    ImGui::Combo("Estilo da Barra de Vida", &g_cfg.healthStyle, hpStyles, IM_ARRAYSIZE(hpStyles));
-                    
-                    ImGui::EndTabItem();
-                }
-                
-                if (ImGui::BeginTabItem("Aimbot")) {
-                    ImGui::Spacing(); ImGui::Spacing();
-                    ImGui::Checkbox("Habilitado", &g_cfg.aimOn);
-                    ImGui::Checkbox("Mostrar FOV", &g_cfg.drawFov);
-                    ImGui::Spacing();
-                    
-                    ImGui::SliderFloat("Horizontal Smoothing", &g_cfg.smoothH, 1.0f, 100.0f, "%.0f");
-                    ImGui::SliderFloat("Vertical Smoothing", &g_cfg.smoothV, 1.0f, 100.0f, "%.0f");
-                    ImGui::SliderFloat("Campo de Visão (FOV)", &g_cfg.aimFov, 10.0f, 400.0f, "%.0f");
-                    
-                    const char* bones[] = { "Cabeça", "Peito" };
-                    ImGui::Combo("Aimbot Bone", &g_cfg.aimBone, bones, IM_ARRAYSIZE(bones));
-                    
-                    ImGui::EndTabItem();
-                }
-                
-                if (ImGui::BeginTabItem("Settings")) {
-                    ImGui::Spacing(); ImGui::Spacing();
-                    ImGui::Text("Status: %s", attached ? "Conectado ao FiveM" : "Aguardando Jogo");
-                    ImGui::Text("Hotkey Menu: X");
-                    ImGui::Text("Hotkey Mira: Mouse 5");
-                    ImGui::EndTabItem();
-                }
-                ImGui::EndTabBar();
+            // SIDEBAR
+            ImGui::BeginChild("Sidebar", ImVec2(130, 0), true);
+            ImGui::Spacing(); ImGui::Spacing();
+            
+            if (ImGui::Button("Visuals", ImVec2(115, 35))) g_cfg.currentTab = 0;
+            if (ImGui::Button("Aimbot", ImVec2(115, 35))) g_cfg.currentTab = 1;
+            if (ImGui::Button("Settings", ImVec2(115, 35))) g_cfg.currentTab = 2;
+            
+            ImGui::EndChild();
+            
+            ImGui::SameLine();
+            
+            // CONTEÚDO
+            ImGui::BeginChild("Content", ImVec2(0, 0), true);
+            ImGui::Spacing();
+            
+            if (g_cfg.currentTab == 0) {
+                ImGui::TextColored(ImVec4(0.65f, 0.25f, 1.0f, 1.0f), "VISUALS");
+                ImGui::Separator(); ImGui::Spacing();
+                ImGui::Checkbox("Habilitado", &g_cfg.espOn);
+                ImGui::Spacing();
+                const char* boxStyles[] = { "Estático", "Cantos" };
+                ImGui::Combo("Estilo do Box", &g_cfg.boxStyle, boxStyles, IM_ARRAYSIZE(boxStyles));
+                const char* hpStyles[] = { "Lateral", "Fundo" };
+                ImGui::Combo("Estilo da Vida", &g_cfg.healthStyle, hpStyles, IM_ARRAYSIZE(hpStyles));
             }
+            else if (g_cfg.currentTab == 1) {
+                ImGui::TextColored(ImVec4(0.65f, 0.25f, 1.0f, 1.0f), "AIMBOT");
+                ImGui::Separator(); ImGui::Spacing();
+                ImGui::Checkbox("Habilitado", &g_cfg.aimOn);
+                ImGui::Checkbox("Mostrar FOV", &g_cfg.drawFov);
+                ImGui::Spacing();
+                ImGui::SliderFloat("Smooth H", &g_cfg.smoothH, 1.0f, 100.0f, "%.0f");
+                ImGui::SliderFloat("Smooth V", &g_cfg.smoothV, 1.0f, 100.0f, "%.0f");
+                ImGui::SliderFloat("FOV", &g_cfg.aimFov, 10.0f, 400.0f, "%.0f");
+                const char* bones[] = { "Cabeça", "Peito" };
+                ImGui::Combo("Bone Alvo", &g_cfg.aimBone, bones, IM_ARRAYSIZE(bones));
+            }
+            else if (g_cfg.currentTab == 2) {
+                ImGui::TextColored(ImVec4(0.65f, 0.25f, 1.0f, 1.0f), "SETTINGS");
+                ImGui::Separator(); ImGui::Spacing();
+                ImGui::Text("Status: %s", attached ? "Conectado (b2944)" : "Aguardando Jogo");
+                ImGui::Text("Menu: X | Mira: Mouse 5");
+            }
+            
+            ImGui::EndChild();
             ImGui::End();
         }
 
