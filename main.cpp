@@ -1,4 +1,4 @@
-// language: C++, file: main.cpp, target: FiveM b2944 - Premium UI
+// language: C++, file: main.cpp, target: FiveM b2944 - Premium UI + Debug
 #define NOMINMAX
 #include <windows.h>
 #include <d3d11.h>
@@ -21,7 +21,6 @@
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
-// OFFSETS CRAVADOS PARA A BUILD 2944
 namespace off {
     inline constexpr uintptr_t World           = 0x25B8A20;
     inline constexpr uintptr_t LocalPlayer     = 0x8;
@@ -34,8 +33,8 @@ namespace off {
     inline constexpr uintptr_t PedStride       = 0x10;
 
     inline constexpr uintptr_t Health          = 0x280;
-    inline constexpr uintptr_t MaxHealth       = 0x2A4; // Ajustado para a 2944
-    inline constexpr uintptr_t Position        = 0x90;  // Ajustado para a 2944
+    inline constexpr uintptr_t MaxHealth       = 0x284;
+    inline constexpr uintptr_t Position        = 0x90;
 }
 
 struct Settings {
@@ -53,6 +52,10 @@ struct Settings {
     int currentTab = 0;
     bool menuOpen = true;
 } g_cfg;
+
+uintptr_t g_dbgWorld = 0;
+uintptr_t g_dbgReplay = 0;
+int g_dbgCount = 0;
 
 struct Vec3 { float x, y, z; };
 
@@ -112,7 +115,6 @@ static void MoveMouse(int dx, int dy) {
     SendInput(1, &in, sizeof(in));
 }
 
-// ESTILO PROFISSIONAL SKRIPT
 static void SetupStyle() {
     ImGuiStyle& style = ImGui::GetStyle();
     style.WindowRounding = 4.0f;
@@ -146,28 +148,28 @@ static void DrawAndTick(Process& mem) {
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     const ImVec2 cross = { display.x * 0.5f, display.y * 0.5f };
 
-    const uintptr_t world = mem.Read<uintptr_t>(mem.base + off::World);
-    const uintptr_t replay = mem.Read<uintptr_t>(mem.base + off::ReplayInterface);
+    g_dbgWorld = mem.Read<uintptr_t>(mem.base + off::World);
+    g_dbgReplay = mem.Read<uintptr_t>(mem.base + off::ReplayInterface);
 
-    if (!world || !replay) return;
+    if (!g_dbgWorld || !g_dbgReplay) return;
 
     float vm[16]{};
-    SIZE_T r; ReadProcessMemory(mem.handle, (LPCVOID)(world + off::ViewMatrix), vm, sizeof(vm), &r);
+    SIZE_T r; ReadProcessMemory(mem.handle, (LPCVOID)(g_dbgWorld + off::ViewMatrix), vm, sizeof(vm), &r);
 
-    const uintptr_t localPed = mem.Read<uintptr_t>(world + off::LocalPlayer);
-    const uintptr_t pedIf = mem.Read<uintptr_t>(replay + off::PedInterface);
+    const uintptr_t localPed = mem.Read<uintptr_t>(g_dbgWorld + off::LocalPlayer);
+    const uintptr_t pedIf = mem.Read<uintptr_t>(g_dbgReplay + off::PedInterface);
     if (!pedIf) return;
     
     const uintptr_t pedList = mem.Read<uintptr_t>(pedIf + off::PedList);
-    const int count = mem.Read<int>(pedIf + off::PedCount);
+    g_dbgCount = mem.Read<int>(pedIf + off::PedCount);
 
-    if (!pedList || count <= 0 || count > 1024) return;
+    if (!pedList || g_dbgCount <= 0 || g_dbgCount > 1024) return;
 
     ImVec2 bestScreen{};
     float bestDist = g_cfg.aimFov;
     bool found = false;
 
-    for (int i = 0; i < count; ++i) {
+    for (int i = 0; i < g_dbgCount; ++i) {
         const uintptr_t ped = mem.Read<uintptr_t>(pedList + (uintptr_t)i * off::PedStride);
         if (!ped || ped == localPed) continue;
 
@@ -200,15 +202,6 @@ static void DrawAndTick(Process& mem) {
                     draw->AddLine(ImVec2(x, y + h), ImVec2(x, y + h - cy), IM_COL32(166, 64, 255, 255), 1.5f);
                     draw->AddLine(ImVec2(x + w, y + h), ImVec2(x + w - cx, y + h), IM_COL32(166, 64, 255, 255), 1.5f);
                     draw->AddLine(ImVec2(x + w, y + h), ImVec2(x + w, y + h - cy), IM_COL32(166, 64, 255, 255), 1.5f);
-                }
-
-                float hpFrac = std::clamp(hp / hpMax, 0.0f, 1.0f);
-                if (g_cfg.healthStyle == 0) {
-                    draw->AddRectFilled(ImVec2(x - 4, y), ImVec2(x - 2, y + h), IM_COL32(0, 0, 0, 200));
-                    draw->AddRectFilled(ImVec2(x - 4, y + h * (1.0f - hpFrac)), ImVec2(x - 2, y + h), IM_COL32(166, 64, 255, 255));
-                } else {
-                    draw->AddRectFilled(ImVec2(x, y + h + 2), ImVec2(x + w, y + h + 5), IM_COL32(0, 0, 0, 200));
-                    draw->AddRectFilled(ImVec2(x, y + h + 2), ImVec2(x + w * hpFrac, y + h + 5), IM_COL32(166, 64, 255, 255));
                 }
             }
         }
@@ -320,7 +313,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             TranslateMessage(&msg); DispatchMessageW(&msg); continue; 
         }
 
-        bool toggleKey = (GetAsyncKeyState(0x58) & 0x8000) != 0; // Tecla X
+        bool toggleKey = (GetAsyncKeyState(0x58) & 0x8000) != 0;
         if (toggleKey && !prevInsert) {
             g_cfg.menuOpen = !g_cfg.menuOpen;
             LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
@@ -340,19 +333,15 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             ImGui::SetNextWindowSize(ImVec2(550, 450), ImGuiCond_FirstUseEver);
             ImGui::Begin("SKRIPT.gg v3 - GTA 5", nullptr, ImGuiWindowFlags_NoCollapse);
             
-            // SIDEBAR
             ImGui::BeginChild("Sidebar", ImVec2(130, 0), true);
             ImGui::Spacing(); ImGui::Spacing();
-            
             if (ImGui::Button("Visuals", ImVec2(115, 35))) g_cfg.currentTab = 0;
             if (ImGui::Button("Aimbot", ImVec2(115, 35))) g_cfg.currentTab = 1;
             if (ImGui::Button("Settings", ImVec2(115, 35))) g_cfg.currentTab = 2;
-            
             ImGui::EndChild();
             
             ImGui::SameLine();
             
-            // CONTEÚDO
             ImGui::BeginChild("Content", ImVec2(0, 0), true);
             ImGui::Spacing();
             
@@ -379,10 +368,15 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
                 ImGui::Combo("Bone Alvo", &g_cfg.aimBone, bones, IM_ARRAYSIZE(bones));
             }
             else if (g_cfg.currentTab == 2) {
-                ImGui::TextColored(ImVec4(0.65f, 0.25f, 1.0f, 1.0f), "SETTINGS");
+                ImGui::TextColored(ImVec4(0.65f, 0.25f, 1.0f, 1.0f), "SETTINGS / DEBUG");
                 ImGui::Separator(); ImGui::Spacing();
                 ImGui::Text("Status: %s", attached ? "Conectado (b2944)" : "Aguardando Jogo");
-                ImGui::Text("Menu: X | Mira: Mouse 5");
+                ImGui::Spacing();
+                
+                ImGui::TextColored(ImVec4(1.0f, 1.0f, 0.0f, 1.0f), "Debug Info:");
+                ImGui::Text("World: 0x%llX", g_dbgWorld);
+                ImGui::Text("Replay: 0x%llX", g_dbgReplay);
+                ImGui::Text("Players Count: %d", g_dbgCount);
             }
             
             ImGui::EndChild();
