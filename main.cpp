@@ -22,11 +22,11 @@
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
 namespace off {
-    inline constexpr uintptr_t World           = 0x25B8A20;
+    inline constexpr uintptr_t World           = 0x25B14B0;
     inline constexpr uintptr_t LocalPlayer     = 0x8;
     inline constexpr uintptr_t ViewMatrix      = 0x20;
 
-    inline constexpr uintptr_t ReplayInterface = 0x1F5B2C8;
+    inline constexpr uintptr_t ReplayInterface = 0x1FBD4F0;
     inline constexpr uintptr_t PedInterface    = 0x18;
     inline constexpr uintptr_t PedList         = 0x100;
     inline constexpr uintptr_t PedCount        = 0x108;
@@ -34,7 +34,7 @@ namespace off {
 
     inline constexpr uintptr_t Health          = 0x280;
     inline constexpr uintptr_t MaxHealth       = 0x284;
-    inline constexpr uintptr_t Position        = 0x90;
+    inline constexpr uintptr_t Position        = 0x50;
 }
 
 struct Settings {
